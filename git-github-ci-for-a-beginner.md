@@ -14,8 +14,14 @@ This file lives in its own repository, apart from Octapse, so no Octapse workflo
 4. [GitHub Actions in more depth](#github-actions-in-more-depth)
 5. [Cost and pricing](#cost-and-pricing)
 6. [When something goes wrong](#when-something-goes-wrong)
-7. [What you need to do](#what-you-need-to-do)
-8. [Sources](#sources)
+7. [Undoing things](#undoing-things)
+8. [How a branch joins `main`](#how-a-branch-joins-main)
+9. [Keeping things safe](#keeping-things-safe)
+10. [Limits and rules that surprise people](#limits-and-rules-that-surprise-people)
+11. [Checking things yourself](#checking-things-yourself)
+12. [Common questions](#common-questions)
+13. [What you need to do](#what-you-need-to-do)
+14. [Sources](#sources)
 
 ## The path of one change
 
@@ -64,6 +70,12 @@ Git is the program that keeps the history of every file. GitHub is the website t
 | Label | A tag on a PR. | `hold` stops a merge while a session is still pushing. |
 | Branch protection | Rules on `main`, such as "checks must pass before merging". | Why nothing reaches `main` without green CI. |
 | Dependabot | A GitHub bot that proposes library updates. | #70 |
+| Revert | A new commit that undoes an earlier one. | The safe way to undo something already in `main`. |
+| Rebase | Replaying a branch's commits on top of the newest `main`. | One way a session brings its branch up to date. |
+| Issue | A to-do or bug report on GitHub. | Issues and pull requests share one numbering. |
+| Fork | Someone's own copy of a whole repository on GitHub. | Not needed when you own the repository; branches do the job. |
+| Tag / release | A name on one commit, such as `v1.0`; a release adds notes and downloads. | Marks versions. |
+| `.gitignore` | A file listing what Git should never track. | Keeps secrets and build output out of the history. |
 
 ### GitHub Actions words
 
@@ -344,6 +356,21 @@ Storage beyond the included amount is billed by how much you keep and for how lo
 
 Logs do not count towards storage. Deleting an artifact stops future charges, but does not refund the time it was already stored.
 
+### Other things on GitHub that can cost money
+
+None of these cost anything unless someone turns them on, but it helps to know they exist when reading the bill.
+
+| Product | What it is | Price |
+|---|---|---|
+| Plan seats | Paying for Team or Enterprise. | US$4 (Team) or US$21 (Enterprise) per user per month. |
+| Codespaces | Development computers in the cloud. | From US$0.18 an hour, plus US$0.07 per GB of storage a month. Personal accounts get some hours free each month. |
+| Git LFS | Storage for very large files. | 10 GB included; then US$5 a month per 50 GB. |
+| Packages | Publishing libraries or containers. | Shares the artifact storage allowance. Free for public repositories. |
+| Copilot | GitHub's AI assistant. | A separate subscription. Each Copilot code review in a private repository also uses Actions minutes. |
+| Advanced Security | Extra security scanning for private repositories. | A separate subscription. |
+
+Claude usage is a separate bill from all of these.
+
 ### Worked examples
 
 The job times below are made up to show the arithmetic. Octapse's real times are in the Actions tab of each run.
@@ -415,6 +442,114 @@ A documents-only pull request costs a little, because only `changes` runs. A cod
 | Checks stay yellow ("Queued") for a long time | No runner is free yet, or Actions is blocked. | Usually it starts by itself. If it never does, check the budget. |
 | Runs fail at once with a billing or spending-limit message | The budget is used up. | Nothing turns green until the next billing month, unless you raise the budget. |
 | Green, but not merged | It is still a draft, has the `hold` label, or a required check hasn't reported. | Click Ready if a manager session says so; otherwise wait for the session. |
+| Everything is slow, or no runs start anywhere | GitHub itself is having problems. | Check [githubstatus.com](https://www.githubstatus.com) and wait. Nothing on your side fixes it. |
+| A password or key was committed | It is in the history, even if a later commit deletes the file. | Change the password or key first. See [Keeping things safe](#keeping-things-safe). |
+
+## Undoing things
+
+Git keeps old commits, so most things can be undone. The rule of thumb: **once something is pushed, fix it with a new commit; don't rewrite history.**
+
+| Situation | Safe way to undo it | Note |
+|---|---|---|
+| A bad change is already in `main` | A **revert**: a new commit that does the opposite. A merged pull request has a **Revert** button that opens a new pull request. | The history stays complete. The revert goes through CI like any other change. |
+| A pull request should not go in | Close it without merging. | It can be reopened later. |
+| A branch was deleted by mistake | On its closed or merged pull request, click **Restore branch**. | Merged work is safe anyway: its commits are in `main`. |
+| The last commit is wrong and not pushed yet | The session can change it locally (amend or reset). | Only before pushing. |
+| Someone wants to "force push" | Avoid it. | It overwrites GitHub's copy of the branch. On `main`, branch protection blocks it. |
+
+## How a branch joins `main`
+
+GitHub has three ways to merge. The repository's settings decide which are allowed, and the bot uses one of them. The files in `main` end up the same either way; only the history looks different.
+
+| Method | What happens | History afterwards |
+|---|---|---|
+| Merge commit | All the branch's commits are kept, plus one extra commit that joins the two lines. | Complete, but busier. |
+| Squash and merge | All the branch's commits become one single commit on `main`. | Tidy: one commit per pull request. The small fix-up commits disappear from `main`. |
+| Rebase and merge | The branch's commits are copied onto the end of `main` one by one, with no joining commit. | A straight line. |
+
+```mermaid
+gitGraph
+    commit id: "main before"
+    branch docs-records-task-018
+    checkout docs-records-task-018
+    commit id: "edit notes.md"
+    commit id: "fix typo"
+    checkout main
+    commit id: "another PR merged"
+    merge docs-records-task-018 id: "merge commit"
+```
+
+## Keeping things safe
+
+- **Never commit passwords, API keys or tokens.** Git keeps every version, so deleting the file in a later commit does not remove it from the history. In a public repository, bots find leaked keys within minutes.
+- **If a secret was pushed:** first change or cancel it at the service that issued it. That is the only real fix. Removing it from the history is a second, harder step.
+- **Push protection** makes GitHub refuse a push that contains a known kind of secret. It is free for public repositories.
+- **Store secrets in GitHub**, under the repository's Settings → Secrets and variables → Actions. Workflows can use them, and logs show `***` instead of the value.
+- **`.gitignore`** lists files Git should never track, such as `.env` files with passwords, or build output.
+- **Public means everything is public:** the code, the full history, pull requests, comments and Actions logs. A private repository is visible only to invited people.
+- **Turn on two-factor authentication** for your GitHub account. Whoever controls the account controls the repository.
+- **Workflows run code with access to the repository and its secrets.** Changes to `.github/workflows/` deserve the most careful look. Prefer actions from known publishers, such as GitHub's own `actions/…`, pinned to a fixed version.
+- **Pull requests from forks** (copies made by other people) do not get your secrets, and in public repositories GitHub can ask you to approve a newcomer's run before it starts.
+
+## Limits and rules that surprise people
+
+| Rule | What it means |
+|---|---|
+| A job stops after 6 hours | On GitHub's runners, a job that runs longer is stopped and fails. Set `timeout-minutes:` much lower. |
+| Only so many jobs at once | Free: 20 jobs at a time (at most 5 on macOS). Pro: 40. Team: 60. Extra jobs wait in the queue, which is not billed. |
+| A run can be re-run at most 50 times | After that, push a new commit instead. |
+| Logs and artifacts are deleted after 90 days | That is the default. Download anything you need to keep. |
+| Unused caches are deleted after 7 days | And the oldest go first when a repository's 10 GB is full. |
+| Scheduled workflows stop in quiet public repositories | After 60 days with no activity, GitHub turns off `schedule:` workflows until they are turned back on. |
+| Scheduled and manual workflows use the files on `main` | `schedule:` and the "Run workflow" button only see workflow files on the default branch. |
+| Changes made by a workflow's built-in token don't start new runs | If a workflow pushes or opens a pull request with `GITHUB_TOKEN`, other workflows are not triggered. This prevents endless loops. Bots that must trigger CI use a different token or a GitHub App. |
+| A pull request that edits a workflow runs the edited version | So a broken workflow change shows up as a red pull request, not as a broken `main`. |
+| Draft pull requests need a paid plan for private repositories | On the Free plan, drafts are available only in public repositories. |
+
+## Checking things yourself
+
+**On the GitHub website**
+
+| To see | Go to |
+|---|---|
+| Open pull requests and their checks | Repository → Pull requests |
+| Every CI run, newest first | Repository → Actions |
+| Why a job failed | Open the run → click the red job → open the red step |
+| What a pull request changes | Pull request → Files changed |
+| The history of one file | Open the file → History |
+| Who last changed each line | Open the file → Blame |
+| This month's spending | Settings → Billing and licensing → Usage |
+
+**From a terminal**, with Git and GitHub's `gh` tool:
+
+```sh
+git status                      # what has changed and isn't committed yet
+git log --oneline -n 10         # the last 10 commits
+gh pr list                      # open pull requests
+gh pr view 141                  # one pull request
+gh pr checks 141                # its checks: pass, fail or pending
+gh run list --limit 10          # the last 10 CI runs
+gh run view <run-id> --log-failed   # only the log lines of the failed steps
+gh run cancel <run-id>          # stop a run (you pay only for the time used)
+```
+
+## Common questions
+
+**Does deleting a branch delete the work?** Not if it was merged: the commits are in `main`. An unmerged branch can be restored from its closed pull request.
+
+**Is the code safe if GitHub goes down?** Mostly. Every clone holds the full history, so any computer with a clone has a complete copy. A session's copy may not outlive the session, so keeping one clone on your own computer is a free backup.
+
+**Does CI run on my computer?** No. It runs on GitHub's machines. Your computer can be switched off.
+
+**Can I stop a run that is wasting money?** Yes. Open the run and click **Cancel workflow**. You pay only for the minutes already used.
+
+**Why did CI pass on the pull request but fail on `main`?** Usually another pull request was merged in between, so `main` changed after the pull request was tested.
+
+**Do comments, reviews and labels cost anything?** No, unless a workflow is set up to run when they happen.
+
+**Are Claude costs and GitHub costs the same bill?** No. Claude sessions use your Claude usage. GitHub charges separately for its plan and for Actions minutes beyond the included amount.
+
+**What is the difference between a tag and a release?** A tag is a name stuck on one commit, such as `v1.0`. A release is a tag plus notes and downloadable files, shown on GitHub's Releases page.
 
 ## What you need to do
 
@@ -435,3 +570,7 @@ Checked on 17 December 2026.
 - [GitHub plans and pricing](https://github.com/pricing): plan prices.
 - [Billing and usage for GitHub Actions](https://docs.github.com/en/actions/concepts/billing-and-usage): what is free.
 - [Workflow syntax for GitHub Actions](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax): `on:`, `jobs:`, `needs:`, `if:`, `timeout-minutes:`.
+- [Actions limits](https://docs.github.com/en/actions/reference/limits): time limits, how many jobs can run at once, re-run limits.
+- [About merge methods on GitHub](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/about-merge-methods-on-github): merge commit, squash, rebase.
+- [Removing sensitive data from a repository](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/removing-sensitive-data-from-a-repository): what to do after a secret was pushed.
+- [GitHub Status](https://www.githubstatus.com): whether GitHub or Actions is having problems right now.
