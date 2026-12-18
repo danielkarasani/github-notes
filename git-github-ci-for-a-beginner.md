@@ -479,7 +479,7 @@ These use Octapse's measured medians (`docs/process/ci.md`).
 | The daily advisory check, per month | about 240 | about US$1.44 |
 | A release | about 29 Linux + 7 Windows | about US$0.24 |
 
-**What the money buys.** US$18 included plus the US$80 December budget is US$98, about 16,300 Linux minutes, or about 540 full pull-request runs. In the first five days of December, Octapse used 4,327 minutes (about US$26), which is why the budget went from US$15 to US$80.
+**What the money buys.** US$18 included plus the US$80 December budget is US$98, about 16,300 Linux minutes, or about 540 full pull-request runs. In the first five days of December, Octapse used 4,327 minutes (about US$26), already past the included 3,000; on 7 December the budget went from US$15 to US$80.
 
 **A typical code pull request.** Opened ready after the last push (one 30-minute run), one fix pushed (another 30 minutes), merged behind `main` (part of a batch's CI on main): about 60–90 minutes, US$0.36–0.54.
 
